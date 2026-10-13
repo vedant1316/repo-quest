@@ -1,0 +1,91 @@
+{
+  "description": "Ground-truth dependency expectations for the Phase 0 Python AST test fixture",
+  "files": {
+    "simple_module.py": {
+      "syntax_valid": true,
+      "imports": [
+        { "name": "math", "is_from": false, "level": 0 }
+      ],
+      "classification": {
+        "stdlib": ["math"],
+        "external": [],
+        "internal": []
+      }
+    },
+    "package_a/__init__.py": {
+      "syntax_valid": true,
+      "imports": [
+        { "name": "module_one", "is_from": true, "level": 1, "imported_names": ["DataProcessor"] }
+      ],
+      "classification": {
+        "stdlib": [],
+        "external": [],
+        "internal": ["package_a/module_one.py"]
+      }
+    },
+    "package_a/module_one.py": {
+      "syntax_valid": true,
+      "imports": [
+        { "name": "json", "is_from": false, "level": 0 },
+        { "name": "sys", "is_from": false, "level": 0 }
+      ],
+      "classification": {
+        "stdlib": ["json", "sys"],
+        "external": [],
+        "internal": []
+      }
+    },
+    "package_a/module_two.py": {
+      "syntax_valid": true,
+      "imports": [
+        { "name": "module_one", "is_from": true, "level": 1, "imported_names": ["DataProcessor"] }
+      ],
+      "classification": {
+        "stdlib": [],
+        "external": [],
+        "internal": ["package_a/module_one.py"]
+      }
+    },
+    "entry_point.py": {
+      "syntax_valid": true,
+      "imports": [
+        { "name": "os", "is_from": false, "level": 0 },
+        { "name": "sys", "is_from": false, "level": 0 },
+        { "name": "requests", "is_from": false, "level": 0 },
+        { "name": "package_a.module_one", "is_from": false, "level": 0 },
+        { "name": "simple_module", "is_from": true, "level": 0, "imported_names": ["calculate_circle_area"] }
+      ],
+      "classification": {
+        "stdlib": ["os", "sys"],
+        "external": ["requests"],
+        "internal": ["package_a/module_one.py", "simple_module.py"]
+      }
+    },
+    "syntax_error_module.py": {
+      "syntax_valid": false,
+      "expected_error": "SyntaxError"
+    }
+  },
+  "canonical_edges": [
+    {
+      "source": "package_a/__init__.py",
+      "target": "package_a/module_one.py",
+      "kind": "internal_import"
+    },
+    {
+      "source": "package_a/module_two.py",
+      "target": "package_a/module_one.py",
+      "kind": "internal_import"
+    },
+    {
+      "source": "entry_point.py",
+      "target": "package_a/module_one.py",
+      "kind": "internal_import"
+    },
+    {
+      "source": "entry_point.py",
+      "target": "simple_module.py",
+      "kind": "internal_import"
+    }
+  ]
+}
