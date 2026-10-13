@@ -3,8 +3,8 @@
 **Purpose:** Persistent handoff notes for Antigravity and future AI
 sessions.\
 **Last updated:** 13 October 2026\
-**Project status:** Phase 0 (Specification and setup readiness) completed and verified; ready for Phase 1.\
-**Current phase:** Phase 0 --- Specification and setup readiness (completed).
+**Project status:** Phase 1 (Frontend Foundation) completed and verified; ready for Phase 2.\
+**Current phase:** Phase 1 --- Frontend Foundation (completed).
 
 ------------------------------------------------------------------------
 
@@ -209,7 +209,7 @@ large sections.
 
 ## 6. Current Verified Implementation State
 
-**Phase 0 is complete and verified. Baseline setup files, Git tracking, learning notes, and AST fixtures exist.**
+**Phase 1 is complete and verified. React + Vite application shell, Tailwind CSS design tokens, responsive 3-panel workspace, canonical prototype fixtures, bounded localStorage history, and comprehensive automated test suites exist and pass.**
 
   Area                            State
   ------------------------------- --------------------------
@@ -219,22 +219,22 @@ large sections.
   Phase roadmap (`phases.md`)     Created
   Coding rules (`rules.md`)       Created
   Design specification (`design.md`) Created
-  Project memory (`memory.md`)    Created
+  Project memory (`memory.md`)    Updated (Phase 1 verified)
   Agent instructions (`agent.md`) Created
   Git repository & remote         Initialized on `main`, tracked to `origin/main`
   Setup files (`.gitignore`, `.env.example`, `README.md`) Created and verified
-  Learning notes workflow         Created (`sync_notes.py`, notes template)
-  Python AST test fixture         Created and verified (`tests/test_ast_fixture.py` passing)
+  Learning notes workflow         Created (`sync_notes.py`, notes template, `phase-00/`, `phase-01/`)
+  Python AST test fixture         Created and verified (`tests/test_ast_fixture.py` passing 2/2)
   Phase 0 (Setup readiness)       Completed and verified
-  Frontend code                   Not started (Phase 1)
+  Frontend code                   Completed and verified (React 19 + Vite, Tailwind CSS v3, responsive shell)
   Backend code                    Not started (Phase 2)
-  GitHub retrieval                Not implemented/verified
-  Python static analysis          Not implemented/verified (fixture tested)
-  Dependency graph                Not implemented/verified
-  AI integration                  Not implemented/verified
-  Graph/report exports            Not implemented/verified
-  Local history                   Not implemented/verified
-  Automated tests                 AST fixture tests passing (2/2)
+  GitHub retrieval                Not implemented/verified (Phase 2)
+  Python static analysis          Not implemented/verified (backend AST planned Phase 2)
+  Dependency graph                Prototype SVG canvas verified (Phase 3 full interactive graph planned)
+  AI integration                  Prototype grounding view verified (Phase 4 backend adapter planned)
+  Graph/report exports            Modal dialogues implemented (Phase 5 export generation planned)
+  Local history                   Implemented & verified via bounded browser `localStorage` (max 10 items)
+  Automated tests                 24 tests passing (2 Python AST tests + 22 Vitest frontend tests)
   Deployment                      Not implemented/verified
 
 These statuses describe what has been verified in the planning
@@ -423,17 +423,51 @@ readiness) before starting implementation.
 
 **Next recommended action** Review Phase 1 (Frontend Foundation) in `phases.md` and await approval to begin Phase 1.
 
+### 2026-10-13 --- Phase 1 Frontend Foundation execution and verification
+
+**Work completed**
+- Scaffolded React + Vite project in `frontend/` using JavaScript.
+- Configured Tailwind CSS v3 with semantic design tokens from `design.md` (`--color-bg`, `--color-surface`, `--color-accent`, etc.) mapped to CSS variables in `index.css`.
+- Built responsive 3-panel workspace shell:
+  - Header with branding, back-navigation, history drawer toggle, help guide toggle, and repository link.
+  - URL submission form with client-side GitHub URL validation (enforcing https, `github.com`, `/owner/repo`).
+  - Panel 1: File tree explorer and source code viewer.
+  - Panel 2: Interactive SVG file dependency visualization canvas with directed edge convention (`source -> target`).
+  - Panel 3: Grounded AI architecture view with verifiable line citations.
+  - Modals: Architecture help guide, diagram/report export dialog, recent repository history drawer.
+- Implemented explicit top-level state machine handling `idle`, `loading`, `ready`, `partial`, and `failed` views.
+- Created canonical test fixtures (`octocat/hello-python` standard and partial limitation fixtures) with an explicit "DEVELOPMENT TEST FIXTURE (NOT LIVE ANALYSIS)" anti-deception banner.
+- Implemented bounded `localStorage` manager keeping up to 10 recent repositories with de-duplication and clear action.
+- Configured Vitest + React Testing Library + JSDOM test suite.
+- Created `learning-notes/phase-01/notes.md` using the learning notes template.
+
+**Implementation verification**
+- `npm run build` in `frontend/`: Succeeded cleanly with zero errors (290 kB bundle).
+- `npm test` in `frontend/`: All 4 test files and 22 tests passing:
+  - `storage.test.js`: 4/4 passing (reads, saves, deduplicates, clears).
+  - `urlValidator.test.js`: 8/8 passing (valid formats, domains, protocols, trailing slashes, .git suffix).
+  - `UrlForm.test.jsx`: 5/5 passing (rendering, validation error alert, submit callback, loading disabled state, sample triggers).
+  - `App.test.jsx`: 5/5 passing (idle landing, guide modal open/close, sample load to ready workspace, partial state warning banner, failure state retry).
+- `python tests/test_ast_fixture.py`: 2/2 passing.
+- Total automated tests: 24/24 passing.
+
+**Next recommended action** Stop at Phase 1 exit gate and await approval before starting Phase 2 (GitHub Ingestion and Python Static Analysis).
+
 ------------------------------------------------------------------------
 
 ## 12. Current Next Action
 
-**Review Phase 1 (Frontend Foundation) exit criteria and await approval to start Phase 1.**
+**Phase 1 exit gate reached. Await user approval before starting Phase 2 (GitHub Ingestion and Python Static Analysis).**
 
-Phase 0 exit criteria in `phases.md` are fully met:
-- Documentation files agree on MVP scope.
-- Git repository is initialized with proper `.gitignore` and `.env.example`.
-- No real API keys or secrets are committed.
-- Python AST test fixture and expected dependency relationships exist and are verified.
-- `memory.md` and `learning-notes/phase-00/notes.md` are updated.
+Phase 1 exit criteria from `phases.md` Section 5 are fully met:
+1. React + Vite development server runs cleanly without errors.
+2. Tailwind CSS and design tokens from `design.md` are implemented and verified.
+3. The URL submission form validates public GitHub repository URLs and displays input feedback.
+4. The workspace layout adapts responsively to desktop (3 panels) and mobile (tabbed navigation) viewports without horizontal page scrolling.
+5. All five main application states (`idle`, `loading`, `ready`, `partial`, `failed`) are demonstrable and tested.
+6. The test fixture repository (`octocat/hello-python`) is visibly labelled as development/test data and never presented as live analysis.
+7. Interactive buttons, links, and drawers are functional with zero dead links or broken placeholders.
+8. Automated tests validate URL form behavior, local storage, and main state transitions.
+9. `memory.md` and `learning-notes/phase-01/notes.md` are up to date.
 
-Do not start Phase 1 (React + Vite, Tailwind CSS tokens, workspace shell) until explicitly approved.
+Do not start Phase 2 (FastAPI backend, GitHub REST retrieval, AST import extraction) until explicitly approved.
