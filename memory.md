@@ -2,9 +2,9 @@
 
 **Purpose:** Persistent handoff notes for Antigravity and future AI
 sessions.\
-**Last updated:** 13 October 2026\
-**Project status:** Phase 1 (Frontend Foundation) completed and verified; ready for Phase 2.\
-**Current phase:** Phase 1 --- Frontend Foundation (completed).
+**Last updated:** 14 October 2026\
+**Project status:** Phase 2 (GitHub Ingestion and Python Static Analysis) in progress; Step 2.1 (Backend Foundation) and Step 2.2 (GitHub Ingestion Client & Security Hardening) completed and verified.\
+**Current phase:** Phase 2 --- GitHub Ingestion and Python Static Analysis (in progress).
 
 ------------------------------------------------------------------------
 
@@ -227,14 +227,14 @@ large sections.
   Python AST test fixture         Created and verified (`tests/test_ast_fixture.py` passing 2/2)
   Phase 0 (Setup readiness)       Completed and verified
   Frontend code                   Completed and verified (React 19 + Vite, Tailwind CSS v3, responsive shell)
-  Backend code                    Not started (Phase 2)
-  GitHub retrieval                Not implemented/verified (Phase 2)
-  Python static analysis          Not implemented/verified (backend AST planned Phase 2)
+  Backend code                    Step 2.1 completed & verified (FastAPI app factory, limits, error handlers, health route, uvicorn startup verified)
+  GitHub retrieval                Step 2.2 completed & hardened (GitHubClient, URL validation, redirect rejection, safe JSON parsing, post-decode size check, pre-flight limit budgeting, mocked tests passing 30/30)
+  Python static analysis          Not implemented/verified (Phase 2 Step 2.3 planned)
   Dependency graph                Prototype SVG canvas verified (Phase 3 full interactive graph planned)
   AI integration                  Prototype grounding view verified (Phase 4 backend adapter planned)
   Graph/report exports            Modal dialogues implemented (Phase 5 export generation planned)
   Local history                   Implemented & verified via bounded browser `localStorage` (max 10 items)
-  Automated tests                 24 tests passing (2 Python AST tests + 22 Vitest frontend tests)
+  Automated tests                 60 tests passing (36 backend tests [6 health/startup + 30 github client] + 2 AST fixture + 22 Vitest frontend tests)
   Deployment                      Not implemented/verified
 
 These statuses describe what has been verified in the planning
@@ -451,23 +451,105 @@ readiness) before starting implementation.
 - `python tests/test_ast_fixture.py`: 2/2 passing.
 - Total automated tests: 24/24 passing.
 
-**Next recommended action** Stop at Phase 1 exit gate and await approval before starting Phase 2 (GitHub Ingestion and Python Static Analysis).
+**Next recommended action** Review Phase 1 exit gate and await approval before starting Phase 2.
+
+### 2026-10-14 --- Phase 2 Step 2.1 Backend Setup and Health Endpoint execution & verification
+
+**Work completed**
+- Initialized FastAPI backend scaffold under `backend/`:
+  - `backend/__init__.py`: Package root marker for monorepo resolution.
+  - `backend/requirements.txt`: Specified versions for `fastapi`, `uvicorn`, `pydantic`, `pydantic-settings`, `httpx`, `pytest`.
+  - `backend/app/main.py`: Created application factory (`create_app()`), configured CORS middleware restricted to `ALLOWED_ORIGINS`, registered global error handlers, and mounted `/api/v1` routers using package-relative imports.
+  - `backend/app/core/config.py`: Created `Settings` model reading from `.env` with safe development defaults and no secret leakage.
+  - `backend/app/core/limits.py`: Centralized operational limits (`MAX_FILES=100`, `MAX_FILE_BYTES=500KB`, `MAX_TOTAL_BYTES=5MB`, `REQUEST_TIMEOUT_SECONDS=30`, `CACHE_TTL_SECONDS=1800`) following rule R-16.
+  - `backend/app/core/errors.py`: Implemented custom error hierarchy (`RepoQuestError`, `ResourceLimitExceededError`, `RepositoryNotFoundError`) and registered fail-safe exception handlers returning normalized JSON matching rule R-20.
+  - `backend/app/api/schemas/common.py`: Defined Pydantic models for `HealthResponse` (`status="ok"`) and `ErrorResponse`.
+  - `backend/app/api/routes/health.py`: Created `GET /api/v1/health` endpoint returning `{"status": "ok"}` without exposing internal system details (architecture.md 8.1).
+  - `backend/tests/test_health.py`: Created automated unit/integration test suite covering health response, secret protection, 404 normalization, CORS headers, module package resolution, and uvicorn string loader verification.
+- Diagnosed and resolved `ModuleNotFoundError: No module named 'app'` on root `python -m uvicorn backend.app.main:app --reload` by adding `backend/__init__.py` and converting internal imports to package-relative. Verified live server execution and live HTTP response.
+- Created and updated `learning-notes/phase-02/notes.md`.
+
+**Implementation verification**
+- `python backend/tests/test_health.py`: 6/6 tests passed in 0.019s.
+- `python -m uvicorn backend.app.main:app --port 8000`: Successfully booted server; `GET http://127.0.0.1:8000/api/v1/health` returned 200 OK `{"status": "ok"}`.
+- `python tests/test_ast_fixture.py`: 2/2 tests passed in 0.003s.
+- `npm test` in `frontend/`: 4 test files, 22/22 tests passed in 11.40s.
+- `npm run build` in `frontend/`: Production bundle built cleanly in 1.63s.
+- Total automated tests: 30/30 passing.
+
+**Next recommended action** Review Step 2.1 checkpoint and proceed to Step 2.2.
+
+### 2026-10-14 --- Phase 2 Step 2.2 GitHub Ingestion Client execution & verification
+
+**Work completed**
+- Implemented `parse_github_url()` in `backend/app/services/github_client.py`:
+  - Enforced strict URL parsing (scheme check, host pinned to `github.com` or `www.github.com` for SSRF prevention, no embedded credentials, standard ports only, .git normalization, path traversal rejection) following rule R-15.
+- Created repository Pydantic schemas in `backend/app/api/schemas/repository.py`:
+  - `RepositoryMetadata`, `DiscoveredFile`, `IngestionResult`, `AnalyzeRequest` adhering to `architecture.md` Section 6.1 and 6.2 contracts.
+- Implemented `GitHubClient` in `backend/app/services/github_client.py`:
+  - HTTPX asynchronous client with 30s timeout (`limits.REQUEST_TIMEOUT_SECONDS`) and safe headers.
+  - Endpoints: `GET /repos/{owner}/{repo}` (metadata), `GET /repos/{owner}/{repo}/commits/{ref}` (commit SHA resolution), `GET /repos/{owner}/{repo}/git/trees/{sha}?recursive=1` (recursive file tree), `GET /repos/{owner}/{repo}/git/blobs/{sha}` (safe base64 decoding with zero code execution R-14).
+  - Pre-flight resource budgeting (`select_eligible_files()`): Enforces `MAX_FILE_BYTES` (500 KB per file), `MAX_FILES` (100 Python files), and `MAX_TOTAL_BYTES` (5 MB cumulative) before downloading source contents (rule R-16).
+  - Added new error classes in `backend/app/core/errors.py`: `InvalidRepositoryURLError` (400), `RateLimitExceededError` (429), `NetworkTimeoutError` (504), `GitHubAPIError` (502).
+- Built comprehensive unit test suite in `backend/tests/unit/test_github_client.py`:
+  - 21 isolated unit tests covering valid URLs, SSRF rejection, missing repo 404s, rate limit 429s, network timeouts, tree filtering, single-file size caps, max file caps, safe base64 decoding, and end-to-end mocked ingestion using `httpx.MockTransport`.
+- Updated `learning-notes/phase-02/notes.md` detailing SSRF prevention, Trees API vs Git clone, pre-flight budgeting, and data flow.
+
+**Implementation verification**
+- `python -m unittest discover backend/tests`: 27/27 backend tests passed in 0.102s (6 health/startup tests + 21 github client tests).
+- `python tests/test_ast_fixture.py`: 2/2 tests passed in 0.004s.
+- `npm test` in `frontend/`: 4 test files, 22/22 tests passed in 11.98s.
+- `npm run build` in `frontend/`: Production bundle built cleanly in 1.69s.
+- Total automated tests: 51/51 passing.
+
+**Next recommended action** Review Step 2.2 security fixes and await approval before starting Step 2.3.
+
+### 2026-10-14 --- Phase 2 Step 2.2 Security Hardening and Test Gap Closure
+
+**Work completed**
+- Implemented post-download actual decoded blob-size validation:
+  - `GitHubClient.fetch_blob_content()` decodes base64 and verifies `len(decoded_bytes) <= limits.MAX_FILE_BYTES` (500 KB). If oversized, raises `ResourceLimitExceededError`.
+  - `GitHubClient.ingest_repository()` catches `ResourceLimitExceededError`, marks deceptive/oversized files as `skipped_oversized`, sets `file.content = None`, and records an advisory warning in `result.warnings`.
+  - Preserved pre-flight tree item checks (file count, single-file size, cumulative budget).
+- Implemented safe redirect rejection:
+  - `_request()` intercepts HTTP status codes `{301, 302, 307, 308}` and raises `GitHubAPIError` instead of following redirects to arbitrary untrusted hosts or classifying redirects as 404s.
+- Normalized malformed API responses & payload structures:
+  - Introduced shared `_parse_json_dict()` helper across all client endpoints (`get_repository_metadata`, `resolve_commit_sha`, `get_recursive_tree`, `fetch_blob_content`).
+  - Safely catches JSON decode failures and non-dict payload types (e.g. JSON arrays or HTML error pages), raising normalized `GitHubAPIError` without exposing raw response bodies, tokens, or internal stack traces.
+- Closed test gaps in `backend/tests/unit/test_github_client.py` (added 9 new tests, bringing test count from 21 to 30):
+  - URL-encoded path traversal rejection (`%2e%2e`, `%2f`).
+  - Explicit 3xx redirect rejection (301, 302, 307, 308).
+  - Malformed HTML/JSON response body handling.
+  - Unexpected JSON array payload handling.
+  - Network timeout mapping to `NetworkTimeoutError`.
+  - Decoded blob size exceeding `MAX_FILE_BYTES`.
+  - Declared tree size mismatch vs. actual blob size handling in ingestion pipeline.
+  - Truncated Git tree response flag (`is_truncated=True`) and advisory warning.
+  - Cumulative 5 MB source budget enforcement (`MAX_TOTAL_BYTES`).
+- Verified all 4 test suites across the project (backend, AST fixture, frontend vitest, frontend build).
+- Updated `learning-notes/phase-02/notes.md`.
+
+**Implementation verification**
+- `python -m unittest discover backend/tests`: 36/36 tests passed in 0.548s (6 health/startup tests + 30 github client tests).
+- `python tests/test_ast_fixture.py`: 2/2 tests passed in 0.007s.
+- `npm test` in `frontend/`: 4 test files, 22/22 tests passed in 33.30s.
+- `npm run build` in `frontend/`: Production bundle built cleanly in 10.64s.
+- Total automated tests: 60/60 passing.
+
+**Next recommended action** Stop at Step 2.2 security hardening checkpoint. Await user review before starting Step 2.3 (Python Static Analysis & AST Import Resolver).
 
 ------------------------------------------------------------------------
 
 ## 12. Current Next Action
 
-**Phase 1 exit gate reached. Await user approval before starting Phase 2 (GitHub Ingestion and Python Static Analysis).**
+**Phase 2 Step 2.2 security hardening is completed and verified. Await user approval before starting Step 2.3 (Python Static Analysis & AST Import Resolver).**
 
-Phase 1 exit criteria from `phases.md` Section 5 are fully met:
-1. React + Vite development server runs cleanly without errors.
-2. Tailwind CSS and design tokens from `design.md` are implemented and verified.
-3. The URL submission form validates public GitHub repository URLs and displays input feedback.
-4. The workspace layout adapts responsively to desktop (3 panels) and mobile (tabbed navigation) viewports without horizontal page scrolling.
-5. All five main application states (`idle`, `loading`, `ready`, `partial`, `failed`) are demonstrable and tested.
-6. The test fixture repository (`octocat/hello-python`) is visibly labelled as development/test data and never presented as live analysis.
-7. Interactive buttons, links, and drawers are functional with zero dead links or broken placeholders.
-8. Automated tests validate URL form behavior, local storage, and main state transitions.
-9. `memory.md` and `learning-notes/phase-01/notes.md` are up to date.
+Step 2.2 security hardening criteria are fully met:
+1. Actual decoded blob size validated against `MAX_FILE_BYTES` (500 KB), protecting against declared size mismatches and decompression bombs.
+2. Unexpected HTTP 3xx responses (301, 302, 307, 308) explicitly rejected with normalized `GitHubAPIError` (no arbitrary redirect following).
+3. Malformed API responses and unexpected payload structures normalized safely without leaking raw responses, tokens, or traces.
+4. Comprehensive unit tests added for timeouts, tree truncation, decoded blob bounds, declared size mismatches, aggregate limits, URL-encoded path traversal, redirects, and malformed responses.
+5. All 60 automated tests across backend and frontend pass, and frontend production build succeeds.
+6. `memory.md` and `learning-notes/phase-02/notes.md` updated.
 
-Do not start Phase 2 (FastAPI backend, GitHub REST retrieval, AST import extraction) until explicitly approved.
+Do not begin Step 2.3 (Python Static Analysis & AST Import Resolver) until explicitly approved.
